@@ -58,8 +58,12 @@ jobs:
       run: sudo make install PG_CONFIG="$PG_CONFIG"
     - name: start server
       run: |
-        # the runner image may have its own PostgreSQL cluster, so find the port of ours
-        sudo pg_ctlcluster ${{ matrix.pg }} main start || true
+        # the runner image does not create a cluster when a PostgreSQL version is
+        # installed, and may have its own cluster, so create ours if needed and find its port
+        if ! pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main"' | grep -q .; then
+          sudo pg_createcluster ${{ matrix.pg }} main
+        fi
+        sudo pg_ctlcluster ${{ matrix.pg }} main status || sudo pg_ctlcluster ${{ matrix.pg }} main start
         PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
         echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
         pg_isready -p "$PGPORT"
