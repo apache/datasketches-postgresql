@@ -11,6 +11,23 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [ "15", "16", "17", "18" ]
+        experimental: [ false ]
+        include:
+          # PostgreSQL 19 is allowed to fail until the varlena pointer fix (#82) lands
+          - pg: "19"
+            experimental: true
+
+    continue-on-error: ${{ matrix.experimental }}
+
+    name: build (PostgreSQL ${{ matrix.pg }})
+
+    env:
+      PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
+
     steps:
     - name: checkout
       uses: actions/checkout@v4
@@ -21,21 +38,46 @@ jobs:
         path: datasketches-cpp
     - name: download Boost
       run: make boost
-    - name: install PostgreSQL
+    - name: install PostgreSQL ${{ matrix.pg }} from the PGDG repository
       run: |
-        sudo apt update
-        sudo apt -y install postgresql-16 postgresql-client-16 postgresql-server-dev-16 libpq-dev clang-19
+        sudo apt-get update
+        sudo apt-get -y install postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get -y install postgresql-${{ matrix.pg }} postgresql-server-dev-${{ matrix.pg }} libpq-dev
+    - name: install the clang used for LLVM bitcode
+      run: |
+        # PGXS builds JIT bitcode with the clang this PostgreSQL build was configured with
+        CLANG=$(sed -n 's/^CLANG[[:space:]]*=[[:space:]]*//p' "$($PG_CONFIG --pgxs | xargs dirname)/../Makefile.global")
+        echo "PostgreSQL ${{ matrix.pg }} expects clang: ${CLANG:-none}"
+        if [ -n "$CLANG" ] && ! command -v "$CLANG" > /dev/null; then
+          sudo apt-get -y install "$(basename "$CLANG")"
+        fi
     - name: make
-      run: make
+      run: make PG_CONFIG="$PG_CONFIG"
     - name: install
-      run: sudo make install
+      run: sudo make install PG_CONFIG="$PG_CONFIG"
     - name: start server
       run: |
-        sudo systemctl start postgresql.service
-        pg_isready
+        # the runner image may have its own PostgreSQL cluster, so find the port of ours
+        sudo pg_ctlcluster ${{ matrix.pg }} main start || true
+        PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
+        echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
+        pg_isready -p "$PGPORT"
     - name: create test database
-      run: sudo -u postgres createdb test
+      run: sudo -u postgres createdb -p "$PGPORT" test
     - name: copy tests
       run: cp -r test /tmp
     - name: run tests
-      run: sudo -u postgres bash -c "cd; for t in /tmp/test/*.sql; do psql test -f \$t; done"
+      run: |
+        failed=""
+        for t in /tmp/test/*.sql; do
+          echo "::group::$(basename "$t")"
+          if ! sudo -u postgres psql -X -p "$PGPORT" -v ON_ERROR_STOP=1 -d test -f "$t"; then
+            failed="$failed $(basename "$t")"
+          fi
+          echo "::endgroup::"
+        done
+        if [ -n "$failed" ]; then
+          echo "::error::failed tests:$failed"
+          exit 1
+        fi
