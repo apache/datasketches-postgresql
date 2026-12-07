@@ -37,14 +37,44 @@ jobs:
         sudo apt-get -y install postgresql-common
         sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
         sudo apt-get -y install postgresql-${{ matrix.pg }} postgresql-server-dev-${{ matrix.pg }} libpq-dev
-    - name: install the clang used for LLVM bitcode
+    - name: install the clang and LLVM tools used for JIT bitcode
       run: |
-        # PGXS builds JIT bitcode with the clang this PostgreSQL build was configured with
-        CLANG=$(sed -n 's/^CLANG[[:space:]]*=[[:space:]]*//p' "$($PG_CONFIG --pgxs | xargs dirname)/../Makefile.global")
-        echo "PostgreSQL ${{ matrix.pg }} expects clang: ${CLANG:-none}"
-        if [ -n "$CLANG" ] && ! command -v "$CLANG" > /dev/null; then
-          sudo apt-get -y install "$(basename "$CLANG")"
+        # PGXS builds JIT bitcode with $(CLANG) and runs $(LLVM_BINPATH)/opt on it,
+        # using the versions this PostgreSQL build was configured with
+        MAKEFILE_GLOBAL="$($PG_CONFIG --pgxs | xargs dirname)/../Makefile.global"
+        CLANG=$(sed -n 's/^CLANG[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        LLVM_BINPATH=$(sed -n 's/^LLVM_BINPATH[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        echo "PostgreSQL ${{ matrix.pg }} expects CLANG=${CLANG:-none} LLVM_BINPATH=${LLVM_BINPATH:-none}"
+        if [ -z "$CLANG" ] && [ -z "$LLVM_BINPATH" ]; then
+          echo "built without LLVM, nothing to install"
+          exit 0
         fi
+        TOOLS=""
+        [ -n "$CLANG" ] && TOOLS="$CLANG"
+        [ -n "$LLVM_BINPATH" ] && TOOLS="$TOOLS $LLVM_BINPATH/opt"
+        missing=""
+        for tool in $TOOLS; do
+          command -v "$tool" > /dev/null || missing="$missing $tool"
+        done
+        if [ -z "$missing" ]; then
+          echo "found:$TOOLS"
+          exit 0
+        fi
+        # the LLVM version is in the llvm-NN part of a path, or the clang-NN name
+        LLVM_VER=$(printf '%s\n%s\n' "$LLVM_BINPATH" "$CLANG" \
+          | sed -n -e 's|.*/llvm-\([0-9][0-9]*\)/.*|\1|p' -e 's|.*/clang-\([0-9][0-9]*\)$|\1|p' | head -n 1)
+        if [ -z "$LLVM_VER" ]; then
+          echo "::error::missing:$missing, and cannot tell the LLVM version from CLANG=$CLANG LLVM_BINPATH=$LLVM_BINPATH"
+          exit 1
+        fi
+        echo "missing:$missing; installing clang-$LLVM_VER and llvm-$LLVM_VER"
+        sudo apt-get -y install "clang-$LLVM_VER" "llvm-$LLVM_VER"
+        for tool in $TOOLS; do
+          if ! command -v "$tool" > /dev/null; then
+            echo "::error::$tool is still missing after installing clang-$LLVM_VER and llvm-$LLVM_VER"
+            exit 1
+          fi
+        done
     - name: make
       run: make PG_CONFIG="$PG_CONFIG"
     - name: install
