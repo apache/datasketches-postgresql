@@ -15,13 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         pg: [ "15", "16", "17", "18" ]
-        experimental: [ false ]
-        include:
-          # PostgreSQL 19 is allowed to fail until the varlena pointer fix (#82) lands
-          - pg: "19"
-            experimental: true
-
-    continue-on-error: ${{ matrix.experimental }}
 
     name: build (PostgreSQL ${{ matrix.pg }})
 
