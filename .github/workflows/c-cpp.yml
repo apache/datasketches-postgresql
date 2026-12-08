@@ -28,6 +28,8 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: apache/datasketches-cpp
+        # keep in step with CORETAG in package.sh and DATASKETCHES_CPP_VERSION in the Dockerfile
+        ref: 5.3.0
         path: datasketches-cpp
     - name: download Boost
       run: make boost
@@ -91,10 +93,13 @@ jobs:
         echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
         pg_isready -p "$PGPORT"
     - name: create test database
+      # the postgres user cannot read the runner's workspace, so run from /tmp
+      working-directory: /tmp
       run: sudo -u postgres createdb -p "$PGPORT" test
     - name: copy tests
       run: cp -r test /tmp
     - name: run tests
+      working-directory: /tmp
       run: |
         failed=""
         for t in /tmp/test/*.sql; do
