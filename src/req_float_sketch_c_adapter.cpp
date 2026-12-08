@@ -157,7 +157,7 @@ Datum* req_float_sketch_get_quantiles(const void* sketchptr, const double* fract
   try {
     Datum* quantiles = (Datum*) palloc(sizeof(Datum) * num_fractions);
     for (unsigned i = 0; i < num_fractions; i++) {
-      quantiles[i] = pg_float4_get_datum(static_cast<const req_float_sketch*>(sketchptr)->get_quantile(fractions[i]));
+      quantiles[i] = pg_float4_get_datum(static_cast<const req_float_sketch*>(sketchptr)->get_quantile(fractions[i], inclusive));
     }
     return quantiles;
   } catch (std::exception& e) {

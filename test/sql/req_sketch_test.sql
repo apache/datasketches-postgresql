@@ -25,5 +25,10 @@ select req_float_sketch_get_quantile(req_float_sketch_merge(sketch), 0.5) as med
 -- k = 20, rank of value 6
 select req_float_sketch_get_rank(req_float_sketch_merge(sketch, 20), 6) as rank from req_sketch_test;
 
+-- median through get_quantiles: exclusive by default, like get_quantile
+select req_float_sketch_get_quantiles(req_float_sketch_merge(sketch), array[0.5]) as exclusive_median,
+       req_float_sketch_get_quantiles(req_float_sketch_merge(sketch), array[0.5], true) as inclusive_median
+from req_sketch_test;
+
 drop table req_sketch_test;
 drop extension datasketches;
