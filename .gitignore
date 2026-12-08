@@ -37,3 +37,8 @@ _*/
 
 # exceptions
 !__init__.py
+
+# pg_regress output
+test/results/
+test/regression.diffs
+test/regression.out

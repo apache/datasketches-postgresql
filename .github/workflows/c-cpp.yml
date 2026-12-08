@@ -92,24 +92,22 @@ jobs:
         PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
         echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
         pg_isready -p "$PGPORT"
-    - name: create test database
-      # the postgres user cannot read the runner's workspace, so run from /tmp
+    - name: create a database superuser for the runner
+      # pg_regress connects as the runner user; the postgres user cannot read
+      # the runner's workspace, so run from /tmp
       working-directory: /tmp
-      run: sudo -u postgres createdb -p "$PGPORT" test
-    - name: copy tests
-      run: cp -r test /tmp
-    - name: run tests
-      working-directory: /tmp
-      run: |
-        failed=""
-        for t in /tmp/test/*.sql; do
-          echo "::group::$(basename "$t")"
-          if ! sudo -u postgres psql -X -p "$PGPORT" -v ON_ERROR_STOP=1 -d test -f "$t"; then
-            failed="$failed $(basename "$t")"
-          fi
-          echo "::endgroup::"
-        done
-        if [ -n "$failed" ]; then
-          echo "::error::failed tests:$failed"
-          exit 1
-        fi
+      run: sudo -u postgres createuser -p "$PGPORT" --superuser "$USER"
+    - name: run regression tests
+      run: make installcheck PG_CONFIG="$PG_CONFIG"
+    - name: show regression differences
+      if: failure()
+      run: cat test/regression.diffs || true
+    - name: upload regression results
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: regression-results-pg${{ matrix.pg }}
+        path: |
+          test/results/
+          test/regression.diffs
+        if-no-files-found: ignore
