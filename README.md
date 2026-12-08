@@ -138,6 +138,16 @@ The select statement above should produce something similar to the following:
  
 (1 row)
 ```
+
+### Running the regression tests
+
+With the extension installed and the server running, run the SQL tests in `test/sql` and compare their output with `test/expected`:
+
+```
+$ make installcheck
+```
+
+This connects as the current user, who must be able to create databases and extensions. Any differences are written to `test/regression.diffs`.
 ### Quitting and Stopping the PostgreSQL database
 In the same console that you started the database and ran the test
 
