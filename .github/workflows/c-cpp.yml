@@ -11,6 +11,16 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [ "15", "16", "17", "18" ]
+
+    name: build (PostgreSQL ${{ matrix.pg }})
+
+    env:
+      PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
+
     steps:
     - name: checkout
       uses: actions/checkout@v4
@@ -18,24 +28,88 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: apache/datasketches-cpp
+        # keep in step with CORETAG in package.sh and DATASKETCHES_CPP_VERSION in the Dockerfile
+        ref: 5.3.0
         path: datasketches-cpp
     - name: download Boost
       run: make boost
-    - name: install PostgreSQL
+    - name: install PostgreSQL ${{ matrix.pg }} from the PGDG repository
       run: |
-        sudo apt update
-        sudo apt -y install postgresql-16 postgresql-client-16 postgresql-server-dev-16 libpq-dev clang-19
+        sudo apt-get update
+        sudo apt-get -y install postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get -y install postgresql-${{ matrix.pg }} postgresql-server-dev-${{ matrix.pg }} libpq-dev
+    - name: install the clang and LLVM tools used for JIT bitcode
+      run: |
+        # PGXS builds JIT bitcode with $(CLANG) and runs $(LLVM_BINPATH)/opt on it,
+        # using the versions this PostgreSQL build was configured with
+        MAKEFILE_GLOBAL="$($PG_CONFIG --pgxs | xargs dirname)/../Makefile.global"
+        CLANG=$(sed -n 's/^CLANG[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        LLVM_BINPATH=$(sed -n 's/^LLVM_BINPATH[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        echo "PostgreSQL ${{ matrix.pg }} expects CLANG=${CLANG:-none} LLVM_BINPATH=${LLVM_BINPATH:-none}"
+        if [ -z "$CLANG" ] && [ -z "$LLVM_BINPATH" ]; then
+          echo "built without LLVM, nothing to install"
+          exit 0
+        fi
+        TOOLS=""
+        [ -n "$CLANG" ] && TOOLS="$CLANG"
+        [ -n "$LLVM_BINPATH" ] && TOOLS="$TOOLS $LLVM_BINPATH/opt"
+        missing=""
+        for tool in $TOOLS; do
+          command -v "$tool" > /dev/null || missing="$missing $tool"
+        done
+        if [ -z "$missing" ]; then
+          echo "found:$TOOLS"
+          exit 0
+        fi
+        # the LLVM version is in the llvm-NN part of a path, or the clang-NN name
+        LLVM_VER=$(printf '%s\n%s\n' "$LLVM_BINPATH" "$CLANG" \
+          | sed -n -e 's|.*/llvm-\([0-9][0-9]*\)/.*|\1|p' -e 's|.*/clang-\([0-9][0-9]*\)$|\1|p' | head -n 1)
+        if [ -z "$LLVM_VER" ]; then
+          echo "::error::missing:$missing, and cannot tell the LLVM version from CLANG=$CLANG LLVM_BINPATH=$LLVM_BINPATH"
+          exit 1
+        fi
+        echo "missing:$missing; installing clang-$LLVM_VER and llvm-$LLVM_VER"
+        sudo apt-get -y install "clang-$LLVM_VER" "llvm-$LLVM_VER"
+        for tool in $TOOLS; do
+          if ! command -v "$tool" > /dev/null; then
+            echo "::error::$tool is still missing after installing clang-$LLVM_VER and llvm-$LLVM_VER"
+            exit 1
+          fi
+        done
     - name: make
-      run: make
+      run: make PG_CONFIG="$PG_CONFIG"
     - name: install
-      run: sudo make install
+      run: sudo make install PG_CONFIG="$PG_CONFIG"
     - name: start server
       run: |
-        sudo systemctl start postgresql.service
-        pg_isready
+        # the runner image does not create a cluster when a PostgreSQL version is
+        # installed, and may have its own cluster, so create ours if needed and find its port
+        if ! pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main"' | grep -q .; then
+          sudo pg_createcluster ${{ matrix.pg }} main
+        fi
+        sudo pg_ctlcluster ${{ matrix.pg }} main status || sudo pg_ctlcluster ${{ matrix.pg }} main start
+        PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
+        echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
+        pg_isready -p "$PGPORT"
     - name: create test database
-      run: sudo -u postgres createdb test
+      # the postgres user cannot read the runner's workspace, so run from /tmp
+      working-directory: /tmp
+      run: sudo -u postgres createdb -p "$PGPORT" test
     - name: copy tests
       run: cp -r test /tmp
     - name: run tests
-      run: sudo -u postgres bash -c "cd; for t in /tmp/test/*.sql; do psql test -f \$t; done"
+      working-directory: /tmp
+      run: |
+        failed=""
+        for t in /tmp/test/*.sql; do
+          echo "::group::$(basename "$t")"
+          if ! sudo -u postgres psql -X -p "$PGPORT" -v ON_ERROR_STOP=1 -d test -f "$t"; then
+            failed="$failed $(basename "$t")"
+          fi
+          echo "::endgroup::"
+        done
+        if [ -n "$failed" ]; then
+          echo "::error::failed tests:$failed"
+          exit 1
+        fi
