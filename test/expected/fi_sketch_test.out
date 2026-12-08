@@ -1,0 +1,45 @@
+drop extension if exists datasketches cascade;
+NOTICE:  extension "datasketches" does not exist, skipping
+create extension datasketches;
+drop table if exists frequent_strings_sketch_test;
+NOTICE:  table "frequent_strings_sketch_test" does not exist, skipping
+create table frequent_strings_sketch_test(sketch frequent_strings_sketch);
+insert into frequent_strings_sketch_test
+  select frequent_strings_sketch_build(8, str)
+  from (values ('a'), ('b'), ('a'), ('a'), ('c')) as t(str)
+;
+insert into frequent_strings_sketch_test
+  select frequent_strings_sketch_build(8, str)
+  from (values ('a'), ('c'), ('c'), ('b'), ('a')) as t(str)
+;
+select frequent_strings_sketch_result_no_false_negatives(frequent_strings_sketch_merge(8, sketch)) as frequent_strings from frequent_strings_sketch_test;
+ frequent_strings 
+------------------
+ (a,5,5,5)
+ (c,3,3,3)
+ (b,2,2,2)
+(3 rows)
+
+select frequent_strings_sketch_to_string(sketch) from frequent_strings_sketch_test;
+ frequent_strings_sketch_to_string  
+------------------------------------
+ ### Frequent items sketch summary:+
+    lg cur map size  : 3           +
+    lg max map size  : 8           +
+    num active items : 3           +
+    total weight     : 5           +
+    max error        : 0           +
+ ### End sketch summary            +
+ 
+ ### Frequent items sketch summary:+
+    lg cur map size  : 3           +
+    lg max map size  : 8           +
+    num active items : 3           +
+    total weight     : 5           +
+    max error        : 0           +
+ ### End sketch summary            +
+ 
+(2 rows)
+
+drop table frequent_strings_sketch_test;
+drop extension datasketches;
