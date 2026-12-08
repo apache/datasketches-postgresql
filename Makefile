@@ -38,8 +38,9 @@ DATA = $(SQL_INSTALL) \
 
 # regression tests: make installcheck runs test/sql/*.sql against an installed
 # extension and compares the output with test/expected/*.out
-REGRESS = $(sort $(patsubst test/sql/%.sql,%,$(wildcard test/sql/*.sql)))
-REGRESS_OPTS = --inputdir=test --outputdir=test
+# (srcdir is set by PGXS, which is included below; these are expanded when used)
+REGRESS = $(sort $(patsubst $(srcdir)/test/sql/%.sql,%,$(wildcard $(srcdir)/test/sql/*.sql)))
+REGRESS_OPTS = --inputdir=$(srcdir)/test --outputdir=test
 
 EXTRA_CLEAN = $(SQL_INSTALL) test/results test/regression.diffs test/regression.out
 
@@ -98,3 +99,6 @@ boost:
 	wget $(BOOST_URL)
 	unzip $(BOOST_FILE).zip
 	ln -s $(BOOST_FILE) boost
+
+# older name for the regression tests
+tests: installcheck

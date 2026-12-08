@@ -1,6 +1,9 @@
 drop extension if exists datasketches cascade;
 NOTICE:  extension "datasketches" does not exist, skipping
 create extension datasketches;
+-- print 12 significant digits, so that last-bit differences between math
+-- libraries and CPUs do not change the expected output
+set extra_float_digits = -3;
 drop table if exists cpc_sketch_test;
 NOTICE:  table "cpc_sketch_test" does not exist, skipping
 create table cpc_sketch_test(sketch cpc_sketch);
@@ -17,8 +20,8 @@ insert into cpc_sketch_test
 select cpc_sketch_get_estimate(sketch) from cpc_sketch_test;
  cpc_sketch_get_estimate 
 -------------------------
-       5.002198667317139
-       5.012246502906101
+           5.00219866732
+           5.01224650291
 (2 rows)
 
 --select cpc_sketch_to_string(sketch) from cpc_sketch_test;
@@ -26,14 +29,14 @@ select cpc_sketch_get_estimate(sketch) from cpc_sketch_test;
 select cpc_sketch_get_estimate(cpc_sketch_union(sketch)) from cpc_sketch_test;
  cpc_sketch_get_estimate 
 -------------------------
-       8.036693857866602
+           8.03669385787
 (1 row)
 
 -- lgk = 8
 select cpc_sketch_get_estimate(cpc_sketch_union(sketch, 8)) from cpc_sketch_test;
  cpc_sketch_get_estimate 
 -------------------------
-       8.036693857866602
+           8.03669385787
 (1 row)
 
 drop table cpc_sketch_test;

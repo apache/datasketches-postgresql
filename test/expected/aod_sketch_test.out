@@ -1,6 +1,9 @@
 drop extension if exists datasketches cascade;
 NOTICE:  extension "datasketches" does not exist, skipping
 create extension datasketches;
+-- print 12 significant digits, so that last-bit differences between math
+-- libraries and CPUs do not change the expected output
+set extra_float_digits = -3;
 drop table if exists aod_sketch_test;
 NOTICE:  table "aod_sketch_test" does not exist, skipping
 create table aod_sketch_test(sketch aod_sketch);
@@ -109,7 +112,7 @@ from (values
 ) as t(key1, aod1, key2, aod2);
  aod_sketch_students_t_test 
 ----------------------------
- {0.09242631153167488}
+ {0.0924263115317}
 (1 row)
 
 drop table aod_sketch_test;

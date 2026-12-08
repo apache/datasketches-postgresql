@@ -1,6 +1,9 @@
 drop extension if exists datasketches cascade;
 NOTICE:  extension "datasketches" does not exist, skipping
 create extension datasketches;
+-- print 12 significant digits, so that last-bit differences between math
+-- libraries and CPUs do not change the expected output
+set extra_float_digits = -3;
 drop table if exists hll_sketch_test;
 NOTICE:  table "hll_sketch_test" does not exist, skipping
 create table hll_sketch_test(sketch hll_sketch);
@@ -17,8 +20,8 @@ insert into hll_sketch_test
 select hll_sketch_get_estimate(sketch) from hll_sketch_test;
  hll_sketch_get_estimate 
 -------------------------
-       5.000000049670538
-       5.000000049670538
+           5.00000004967
+           5.00000004967
 (2 rows)
 
 --select hll_sketch_to_string(sketch) from hll_sketch_test;
@@ -26,14 +29,14 @@ select hll_sketch_get_estimate(sketch) from hll_sketch_test;
 select hll_sketch_get_estimate(hll_sketch_union(sketch)) from hll_sketch_test;
  hll_sketch_get_estimate 
 -------------------------
-       8.000000139077509
+           8.00000013908
 (1 row)
 
 -- lgk = 8 and type = HLL_6
 select hll_sketch_get_estimate(hll_sketch_union(sketch, 8, 6)) from hll_sketch_test;
  hll_sketch_get_estimate 
 -------------------------
-       8.000000139077509
+           8.00000013908
 (1 row)
 
 drop table hll_sketch_test;

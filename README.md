@@ -139,15 +139,6 @@ The select statement above should produce something similar to the following:
 (1 row)
 ```
 
-### Running the regression tests
-
-With the extension installed and the server running, run the SQL tests in `test/sql` and compare their output with `test/expected`:
-
-```
-$ make installcheck
-```
-
-This connects as the current user, who must be able to create databases and extensions. Any differences are written to `test/regression.diffs`.
 ### Quitting and Stopping the PostgreSQL database
 In the same console that you started the database and ran the test
 
@@ -159,6 +150,16 @@ To stop the database server:
 
 * *brew services stop postgresql* (this is platform dependent)
 
+
+### Running the regression tests
+
+With the extension installed and the server running, run the SQL tests in `test/sql` and compare their output with `test/expected`:
+
+```
+$ make installcheck
+```
+
+`make tests` does the same. The tests run in a new `contrib_regression` database, connecting as the current user, who must be a superuser because `CREATE EXTENSION datasketches` requires one. Any differences are written to `test/regression.diffs`.
 
 ## Docker
 

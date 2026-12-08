@@ -1,5 +1,8 @@
 drop extension if exists datasketches cascade;
 create extension datasketches;
+-- print 12 significant digits, so that last-bit differences between math
+-- libraries and CPUs do not change the expected output
+set extra_float_digits = -3;
 
 drop table if exists aod_sketch_test;
 create table aod_sketch_test(sketch aod_sketch);
