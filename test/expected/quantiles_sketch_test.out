@@ -1,0 +1,91 @@
+drop extension if exists datasketches cascade;
+NOTICE:  extension "datasketches" does not exist, skipping
+create extension datasketches;
+drop table if exists quantiles_sketch_test;
+NOTICE:  table "quantiles_sketch_test" does not exist, skipping
+create table quantiles_sketch_test(sketch quantiles_double_sketch);
+-- default k
+insert into quantiles_sketch_test
+  select quantiles_double_sketch_build(value)
+  from (values (1), (2), (3), (4), (5)) as t(value)
+;
+-- k = 32
+insert into quantiles_sketch_test
+  select quantiles_double_sketch_build(value, 32)
+  from (values (6), (7), (8), (9), (10)) as t(value)
+;
+-- get min and max values
+select quantiles_double_sketch_get_quantiles(sketch, array[0, 1]) as min_max from quantiles_sketch_test;
+ min_max 
+---------
+ {1,5}
+ {6,10}
+(2 rows)
+
+select quantiles_double_sketch_to_string(sketch) from quantiles_sketch_test;
+ quantiles_double_sketch_to_string 
+-----------------------------------
+ ### Quantiles Sketch summary:    +
+    K              : 128          +
+    N              : 5            +
+    Epsilon        : 1.41%        +
+    Epsilon PMF    : 1.71%        +
+    Empty          : false        +
+    Estimation mode: false        +
+    Levels (w/o BB): 0            +
+    Used Levels    : 0            +
+    Retained items : 5            +
+    Min item      : 1             +
+    Max item      : 5             +
+ ### End sketch summary           +
+ 
+ ### Quantiles Sketch summary:    +
+    K              : 32           +
+    N              : 5            +
+    Epsilon        : 5.42%        +
+    Epsilon PMF    : 6.53%        +
+    Empty          : false        +
+    Estimation mode: false        +
+    Levels (w/o BB): 0            +
+    Used Levels    : 0            +
+    Retained items : 5            +
+    Min item      : 6             +
+    Max item      : 10            +
+ ### End sketch summary           +
+ 
+(2 rows)
+
+-- default k, median
+select quantiles_double_sketch_get_quantile(quantiles_double_sketch_merge(sketch), 0.5) as median from quantiles_sketch_test;
+ median 
+--------
+      5
+(1 row)
+
+-- k = 32, rank of value 6
+select quantiles_double_sketch_get_rank(quantiles_double_sketch_merge(sketch, 32), 6) as rank from quantiles_sketch_test;
+ rank 
+------
+  0.6
+(1 row)
+
+select quantiles_double_sketch_get_pmf(quantiles_double_sketch_merge(sketch, 32), array[2, 5, 7]) as pmf from quantiles_sketch_test;
+                        pmf                        
+---------------------------------------------------
+ {0.2,0.3,0.19999999999999996,0.30000000000000004}
+(1 row)
+
+select quantiles_double_sketch_get_cdf(quantiles_double_sketch_merge(sketch, 32), array[2, 5, 7]) as cdf from quantiles_sketch_test;
+       cdf       
+-----------------
+ {0.2,0.5,0.7,1}
+(1 row)
+
+select quantiles_double_sketch_get_histogram(quantiles_double_sketch_merge(sketch, 32), 5) as histogram from quantiles_sketch_test;
+                           histogram                           
+---------------------------------------------------------------
+ {2,2,1.9999999999999996,2.000000000000001,1.9999999999999996}
+(1 row)
+
+drop table quantiles_sketch_test;
+drop extension datasketches;

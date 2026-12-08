@@ -9,14 +9,19 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
 
     strategy:
       fail-fast: false
       matrix:
-        pg: [ "15", "16", "17", "18" ]
+        runner: [ ubuntu-latest ]
+        pg: [ "15", "16", "17", "18", "19" ]
+        include:
+          # one Arm build, where floating-point results can differ in the last bits
+          - runner: ubuntu-24.04-arm
+            pg: "18"
 
-    name: build (PostgreSQL ${{ matrix.pg }})
+    name: build (PostgreSQL ${{ matrix.pg }}${{ matrix.runner != 'ubuntu-latest' && format(', {0}', matrix.runner) || '' }})
 
     env:
       PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
@@ -92,24 +97,28 @@ jobs:
         PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
         echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
         pg_isready -p "$PGPORT"
-    - name: create test database
-      # the postgres user cannot read the runner's workspace, so run from /tmp
-      working-directory: /tmp
-      run: sudo -u postgres createdb -p "$PGPORT" test
-    - name: copy tests
-      run: cp -r test /tmp
-    - name: run tests
+    - name: create a database superuser for the runner
+      # pg_regress connects as the runner user; the postgres user cannot read
+      # the runner's workspace, so run from /tmp
       working-directory: /tmp
       run: |
-        failed=""
-        for t in /tmp/test/*.sql; do
-          echo "::group::$(basename "$t")"
-          if ! sudo -u postgres psql -X -p "$PGPORT" -v ON_ERROR_STOP=1 -d test -f "$t"; then
-            failed="$failed $(basename "$t")"
-          fi
-          echo "::endgroup::"
-        done
-        if [ -n "$failed" ]; then
-          echo "::error::failed tests:$failed"
-          exit 1
+        # the cluster may come from the runner image and already have this role
+        if sudo -u postgres psql -p "$PGPORT" -tAc "select 1 from pg_roles where rolname = '$USER'" | grep -q 1; then
+          sudo -u postgres psql -p "$PGPORT" -v ON_ERROR_STOP=1 -c "alter role \"$USER\" superuser"
+        else
+          sudo -u postgres createuser -p "$PGPORT" --superuser "$USER"
         fi
+    - name: run regression tests
+      run: make installcheck PG_CONFIG="$PG_CONFIG"
+    - name: show regression differences
+      if: failure()
+      run: cat test/regression.diffs || true
+    - name: upload regression results
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: regression-results-pg${{ matrix.pg }}-${{ matrix.runner }}
+        path: |
+          test/results/
+          test/regression.diffs
+        if-no-files-found: ignore

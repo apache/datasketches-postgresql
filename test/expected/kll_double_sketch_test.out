@@ -1,0 +1,111 @@
+drop extension if exists datasketches cascade;
+NOTICE:  extension "datasketches" does not exist, skipping
+create extension datasketches;
+drop table if exists kll_sketch_test;
+NOTICE:  table "kll_sketch_test" does not exist, skipping
+create table kll_sketch_test(sketch kll_double_sketch);
+-- default k
+insert into kll_sketch_test
+  select kll_double_sketch_build(value)
+  from (values (1), (2), (3), (4), (5)) as t(value)
+;
+-- k = 20
+insert into kll_sketch_test
+  select kll_double_sketch_build(value, 20)
+  from (values (6), (7), (8), (9), (10)) as t(value)
+;
+-- get min and max values
+select kll_double_sketch_get_min_item(sketch) as min_item from kll_sketch_test;
+ min_item 
+----------
+        1
+        6
+(2 rows)
+
+select kll_double_sketch_get_max_item(sketch) as max_item from kll_sketch_test;
+ max_item 
+----------
+        5
+       10
+(2 rows)
+
+select kll_double_sketch_get_quantiles(sketch, array[0, 1]) as min_max from kll_sketch_test;
+ min_max 
+---------
+ {1,5}
+ {6,10}
+(2 rows)
+
+select kll_double_sketch_to_string(sketch) from kll_sketch_test;
+ kll_double_sketch_to_string 
+-----------------------------
+ ### KLL sketch summary:    +
+    K              : 200    +
+    min K          : 200    +
+    M              : 8      +
+    N              : 5      +
+    Epsilon        : 1.33%  +
+    Epsilon PMF    : 1.65%  +
+    Empty          : false  +
+    Estimation mode: false  +
+    Levels         : 1      +
+    Sorted         : false  +
+    Capacity items : 200    +
+    Retained items : 5      +
+    Min item      : 1       +
+    Max item      : 5       +
+ ### End sketch summary     +
+ 
+ ### KLL sketch summary:    +
+    K              : 20     +
+    min K          : 20     +
+    M              : 8      +
+    N              : 5      +
+    Epsilon        : 12.5%  +
+    Epsilon PMF    : 14.5%  +
+    Empty          : false  +
+    Estimation mode: false  +
+    Levels         : 1      +
+    Sorted         : false  +
+    Capacity items : 20     +
+    Retained items : 5      +
+    Min item      : 6       +
+    Max item      : 10      +
+ ### End sketch summary     +
+ 
+(2 rows)
+
+-- default k, median
+select kll_double_sketch_get_quantile(kll_double_sketch_merge(sketch), 0.5) as median from kll_sketch_test;
+ median 
+--------
+      5
+(1 row)
+
+-- k = 20, rank of value 6
+select kll_double_sketch_get_rank(kll_double_sketch_merge(sketch, 20), 6) as rank from kll_sketch_test;
+ rank 
+------
+  0.6
+(1 row)
+
+select kll_double_sketch_get_pmf(kll_double_sketch_merge(sketch, 20), array[2, 5, 7]) as pmf from kll_sketch_test;
+                        pmf                        
+---------------------------------------------------
+ {0.2,0.3,0.19999999999999996,0.30000000000000004}
+(1 row)
+
+select kll_double_sketch_get_cdf(kll_double_sketch_merge(sketch, 20), array[2, 5, 7]) as cdf from kll_sketch_test;
+       cdf       
+-----------------
+ {0.2,0.5,0.7,1}
+(1 row)
+
+select kll_double_sketch_get_histogram(kll_double_sketch_merge(sketch, 20), 5) as histogram from kll_sketch_test;
+                           histogram                           
+---------------------------------------------------------------
+ {2,2,1.9999999999999996,2.000000000000001,1.9999999999999996}
+(1 row)
+
+drop table kll_sketch_test;
+drop extension datasketches;

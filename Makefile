@@ -33,9 +33,16 @@ DATA = $(SQL_INSTALL) \
   sql/datasketches--1.3.0--1.4.0.sql \
   sql/datasketches--1.4.0--1.5.0.sql \
   sql/datasketches--1.5.0--1.6.0.sql \
-  sql/datasketches--1.3.0--1.6.0.sql
+  sql/datasketches--1.3.0--1.6.0.sql \
+  sql/datasketches--1.6.0--1.7.0.sql
 
-EXTRA_CLEAN = $(SQL_INSTALL)
+# regression tests: make installcheck runs test/sql/*.sql against an installed
+# extension and compares the output with test/expected/*.out
+# (srcdir is set by PGXS, which is included below; these are expanded when used)
+REGRESS = $(sort $(patsubst $(srcdir)/test/sql/%.sql,%,$(wildcard $(srcdir)/test/sql/*.sql)))
+REGRESS_OPTS = --inputdir=$(srcdir)/test --outputdir=test
+
+EXTRA_CLEAN = $(SQL_INSTALL) test/results test/regression.diffs test/regression.out
 
 OBJS = src/global_hooks.o src/base64.o src/common.o \
   src/kll_float_sketch_pg_functions.o src/kll_float_sketch_c_adapter.o \
@@ -93,5 +100,5 @@ boost:
 	unzip $(BOOST_FILE).zip
 	ln -s $(BOOST_FILE) boost
 
-tests:
-	@for t in test/*.sql; do psql test -f $$t; done
+# older name for the regression tests
+tests: installcheck
