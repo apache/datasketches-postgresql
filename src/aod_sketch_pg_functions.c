@@ -232,6 +232,10 @@ Datum pg_aod_sketch_intersection_agg(PG_FUNCTION_ARGS) {
 
   sketch_bytes = PG_GETARG_BYTEA_P(1);
   sketchptr = aod_sketch_deserialize(VARDATA(sketch_bytes), VARSIZE(sketch_bytes) - VARHDRSZ);
+  if (stateptr->num_values != aod_sketch_get_num_values(sketchptr)) {
+    compact_aod_sketch_delete(sketchptr);
+    elog(ERROR, "pg_aod_sketch_intersection_agg expects the same num_values in sketches");
+  }
   aod_intersection_update(stateptr->ptr, sketchptr);
   compact_aod_sketch_delete(sketchptr);
 
@@ -492,12 +496,20 @@ Datum pg_aod_sketch_union(PG_FUNCTION_ARGS) {
   if (!PG_ARGISNULL(0)) {
     bytes_in1 = PG_GETARG_BYTEA_P(0);
     sketchptr1 = aod_sketch_deserialize(VARDATA(bytes_in1), VARSIZE(bytes_in1) - VARHDRSZ);
+    if (aod_sketch_get_num_values(sketchptr1) != (unsigned) num_values) {
+      compact_aod_sketch_delete(sketchptr1);
+      elog(ERROR, "pg_aod_sketch_union expects num_values = %d in sketches", num_values);
+    }
     aod_union_update(unionptr, sketchptr1);
     compact_aod_sketch_delete(sketchptr1);
   }
   if (!PG_ARGISNULL(1)) {
     bytes_in2 = PG_GETARG_BYTEA_P(1);
     sketchptr2 = aod_sketch_deserialize(VARDATA(bytes_in2), VARSIZE(bytes_in2) - VARHDRSZ);
+    if (aod_sketch_get_num_values(sketchptr2) != (unsigned) num_values) {
+      compact_aod_sketch_delete(sketchptr2);
+      elog(ERROR, "pg_aod_sketch_union expects num_values = %d in sketches", num_values);
+    }
     aod_union_update(unionptr, sketchptr2);
     compact_aod_sketch_delete(sketchptr2);
   }
@@ -524,12 +536,20 @@ Datum pg_aod_sketch_intersection(PG_FUNCTION_ARGS) {
   if (!PG_ARGISNULL(0)) {
     bytes_in1 = PG_GETARG_BYTEA_P(0);
     sketchptr1 = aod_sketch_deserialize(VARDATA(bytes_in1), VARSIZE(bytes_in1) - VARHDRSZ);
+    if (aod_sketch_get_num_values(sketchptr1) != (unsigned) num_values) {
+      compact_aod_sketch_delete(sketchptr1);
+      elog(ERROR, "pg_aod_sketch_intersection expects num_values = %d in sketches", num_values);
+    }
     aod_intersection_update(interptr, sketchptr1);
     compact_aod_sketch_delete(sketchptr1);
   }
   if (!PG_ARGISNULL(1)) {
     bytes_in2 = PG_GETARG_BYTEA_P(1);
     sketchptr2 = aod_sketch_deserialize(VARDATA(bytes_in2), VARSIZE(bytes_in2) - VARHDRSZ);
+    if (aod_sketch_get_num_values(sketchptr2) != (unsigned) num_values) {
+      compact_aod_sketch_delete(sketchptr2);
+      elog(ERROR, "pg_aod_sketch_intersection expects num_values = %d in sketches", num_values);
+    }
     aod_intersection_update(interptr, sketchptr2);
     compact_aod_sketch_delete(sketchptr2);
   }

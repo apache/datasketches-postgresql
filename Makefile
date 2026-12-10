@@ -34,7 +34,8 @@ DATA = $(SQL_INSTALL) \
   sql/datasketches--1.4.0--1.5.0.sql \
   sql/datasketches--1.5.0--1.6.0.sql \
   sql/datasketches--1.3.0--1.6.0.sql \
-  sql/datasketches--1.6.0--1.7.0.sql
+  sql/datasketches--1.6.0--1.7.0.sql \
+  sql/datasketches--1.7.0--1.8.0.sql
 
 # regression tests: make installcheck runs test/sql/*.sql against an installed
 # extension and compares the output with test/expected/*.out

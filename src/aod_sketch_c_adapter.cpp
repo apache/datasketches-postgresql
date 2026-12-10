@@ -22,6 +22,8 @@
 #include "postgres_h_substitute.h"
 #include "kll_float_sketch_c_adapter.h"
 
+#include <stdexcept>
+
 #include <array_of_doubles_sketch.hpp>
 
 #include <boost/accumulators/accumulators.hpp>
@@ -340,10 +342,19 @@ Datum* aod_sketch_students_t_test(const void* sketchptr1, const void* sketchptr2
       for (unsigned i = 0; i < num_values; ++i) stats2[i](entry.second[i]);
     }
 
+    // Welch's t-test uses the sample variance (divided by n - 1), but Boost's
+    // tag::variance is the population variance (divided by n), so convert it
+    const uint64_t n1 = sketch1.get_num_retained();
+    const uint64_t n2 = sketch2.get_num_retained();
+    if (n1 < 2 || n2 < 2) {
+      throw std::invalid_argument("aod_sketch_students_t_test: each sketch must retain at least 2 entries");
+    }
+    const double correction1 = static_cast<double>(n1) / (n1 - 1);
+    const double correction2 = static_cast<double>(n2) / (n2 - 1);
     for (unsigned i = 0; i < num_values; ++i) {
       p_values[i] = pg_float8_get_datum(t_test_unequal_sd(
-        mean(stats1[i]), variance(stats1[i]), sketch1.get_num_retained(),
-        mean(stats2[i]), variance(stats2[i]), sketch2.get_num_retained()
+        mean(stats1[i]), variance(stats1[i]) * correction1, n1,
+        mean(stats2[i]), variance(stats2[i]) * correction2, n2
       ));
     }
 

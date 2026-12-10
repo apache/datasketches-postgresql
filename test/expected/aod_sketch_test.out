@@ -112,8 +112,20 @@ from (values
 ) as t(key1, aod1, key2, aod2);
  aod_sketch_students_t_test 
 ----------------------------
- {0.0924263115317}
+ {0.133974596216}
 (1 row)
 
+-- num_values that does not match the sketches is an error, not a crash (#77)
+select aod_sketch_get_estimate(aod_sketch_union(sketch, 16)) from aod_sketch_test;
+ERROR:  pg_aod_sketch_union_agg expects the same num_values in sketches
+select aod_sketch_get_estimate(aod_sketch_intersection(sketch, 2)) from aod_sketch_test;
+ERROR:  pg_aod_sketch_intersection_agg expects the same num_values in sketches
+select aod_sketch_get_estimate(aod_sketch_union(a.sketch, b.sketch, 2)) from aod_sketch_test a, aod_sketch_test b limit 1;
+ERROR:  pg_aod_sketch_union expects num_values = 2 in sketches
+select aod_sketch_get_estimate(aod_sketch_intersection(a.sketch, b.sketch, 2)) from aod_sketch_test a, aod_sketch_test b limit 1;
+ERROR:  pg_aod_sketch_intersection expects num_values = 2 in sketches
+-- the t-test needs a sample variance, so at least 2 entries in each sketch (#88)
+select aod_sketch_students_t_test((select aod_sketch_build(1, array[1])), (select aod_sketch_build(2, array[2])));
+ERROR:  aod_sketch_students_t_test: each sketch must retain at least 2 entries
 drop table aod_sketch_test;
 drop extension datasketches;

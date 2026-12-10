@@ -44,5 +44,14 @@ from (values
   (4, array[1], 4, array[1.1])
 ) as t(key1, aod1, key2, aod2);
 
+-- num_values that does not match the sketches is an error, not a crash (#77)
+select aod_sketch_get_estimate(aod_sketch_union(sketch, 16)) from aod_sketch_test;
+select aod_sketch_get_estimate(aod_sketch_intersection(sketch, 2)) from aod_sketch_test;
+select aod_sketch_get_estimate(aod_sketch_union(a.sketch, b.sketch, 2)) from aod_sketch_test a, aod_sketch_test b limit 1;
+select aod_sketch_get_estimate(aod_sketch_intersection(a.sketch, b.sketch, 2)) from aod_sketch_test a, aod_sketch_test b limit 1;
+
+-- the t-test needs a sample variance, so at least 2 entries in each sketch (#88)
+select aod_sketch_students_t_test((select aod_sketch_build(1, array[1])), (select aod_sketch_build(2, array[2])));
+
 drop table aod_sketch_test;
 drop extension datasketches;

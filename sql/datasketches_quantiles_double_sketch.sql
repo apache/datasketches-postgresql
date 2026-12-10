@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION quantiles_double_sketch_out(quantiles_double_sketch) 
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION quantiles_double_sketch_recv(internal) RETURNS quantiles_double_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION quantiles_double_sketch_send(quantiles_double_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE quantiles_double_sketch (
     INPUT = quantiles_double_sketch_in,
     OUTPUT = quantiles_double_sketch_out,
+    RECEIVE = quantiles_double_sketch_recv,
+    SEND = quantiles_double_sketch_send,
     STORAGE = EXTERNAL
 );
 

@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION kll_double_sketch_out(kll_double_sketch) RETURNS cstr
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION kll_double_sketch_recv(internal) RETURNS kll_double_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_double_sketch_send(kll_double_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE kll_double_sketch (
     INPUT = kll_double_sketch_in,
     OUTPUT = kll_double_sketch_out,
+    RECEIVE = kll_double_sketch_recv,
+    SEND = kll_double_sketch_send,
     STORAGE = EXTERNAL
 );
 

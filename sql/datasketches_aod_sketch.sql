@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION aod_sketch_out(aod_sketch) RETURNS cstring
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION aod_sketch_recv(internal) RETURNS aod_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION aod_sketch_send(aod_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE aod_sketch (
     INPUT = aod_sketch_in,
     OUTPUT = aod_sketch_out,
+    RECEIVE = aod_sketch_recv,
+    SEND = aod_sketch_send,
     STORAGE = EXTERNAL
 );
 

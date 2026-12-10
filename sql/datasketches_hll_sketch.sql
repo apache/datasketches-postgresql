@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION hll_sketch_out(hll_sketch) RETURNS cstring
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION hll_sketch_recv(internal) RETURNS hll_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION hll_sketch_send(hll_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE hll_sketch (
     INPUT = hll_sketch_in,
     OUTPUT = hll_sketch_out,
+    RECEIVE = hll_sketch_recv,
+    SEND = hll_sketch_send,
     STORAGE = EXTERNAL
 );
 
