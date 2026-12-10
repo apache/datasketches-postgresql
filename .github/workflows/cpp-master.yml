@@ -13,7 +13,7 @@ name: datasketches-cpp master
 
 on:
   schedule:
-    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+    - cron: "0 0 * * 0"  # Sundays 00:00 UTC, when the shared runners are less busy
   workflow_dispatch:
   pull_request:
     branches: [ "master" ]
