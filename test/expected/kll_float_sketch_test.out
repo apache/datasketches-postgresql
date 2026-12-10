@@ -107,5 +107,38 @@ select kll_float_sketch_get_histogram(kll_float_sketch_merge(sketch, 20), 5) as 
  {2,2,1.9999999999999996,2.000000000000001,1.9999999999999996}
 (1 row)
 
+-- Kolmogorov-Smirnov comparison of identical and disjoint distributions
+select kll_float_sketch_ks_delta(a.sketch, a.sketch) as same_delta,
+       kll_float_sketch_ks_test(a.sketch, a.sketch, 0.05) as same_rejected
+from kll_sketch_test a
+limit 1;
+ same_delta | same_rejected 
+------------+---------------
+          0 | f
+(1 row)
+
+-- the threshold depends on log and sqrt, so round it
+select kll_float_sketch_ks_delta(a.sketch, b.sketch) as different_delta,
+       round(kll_float_sketch_ks_threshold(a.sketch, b.sketch, 0.05)::numeric, 10) as threshold,
+       kll_float_sketch_ks_test(a.sketch, b.sketch, 0.05) as different_rejected
+from kll_sketch_test a
+cross join kll_sketch_test b
+where kll_float_sketch_get_min_item(a.sketch) = 1
+  and kll_float_sketch_get_min_item(b.sketch) = 6;
+ different_delta |  threshold   | different_rejected 
+-----------------+--------------+--------------------
+               1 | 0.9969663016 | t
+(1 row)
+
+-- p must be in (0, 1], and neither sketch may be empty
+-- (the bytes are an empty KLL sketch with k = 200)
+select kll_float_sketch_ks_test(sketch, sketch, 5) from kll_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
+select kll_float_sketch_ks_threshold(sketch, sketch, 0) from kll_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
+select kll_float_sketch_ks_test(sketch, sketch, 'NaN') from kll_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
+select kll_float_sketch_ks_delta(sketch, '\x02010f01c8000800'::bytea::kll_float_sketch) from kll_sketch_test limit 1;
+ERROR:  Kolmogorov-Smirnov test is undefined for an empty sketch
 drop table kll_sketch_test;
 drop extension datasketches;

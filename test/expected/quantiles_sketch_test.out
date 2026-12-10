@@ -87,5 +87,35 @@ select quantiles_double_sketch_get_histogram(quantiles_double_sketch_merge(sketc
  {2,2,1.9999999999999996,2.000000000000001,1.9999999999999996}
 (1 row)
 
+-- Kolmogorov-Smirnov comparison of identical and disjoint distributions
+select quantiles_double_sketch_ks_delta(a.sketch, a.sketch) as same_delta,
+       quantiles_double_sketch_ks_test(a.sketch, a.sketch, 0.05) as same_rejected
+from quantiles_sketch_test a
+limit 1;
+ same_delta | same_rejected 
+------------+---------------
+          0 | f
+(1 row)
+
+-- the threshold depends on log and sqrt, so round it
+select quantiles_double_sketch_ks_delta(a.sketch, b.sketch) as different_delta,
+       round(quantiles_double_sketch_ks_threshold(a.sketch, b.sketch, 0.05)::numeric, 10) as threshold,
+       quantiles_double_sketch_ks_test(a.sketch, b.sketch, 0.05) as different_rejected
+from quantiles_sketch_test a
+cross join quantiles_sketch_test b
+where quantiles_double_sketch_get_quantile(a.sketch, 0) = 1
+  and quantiles_double_sketch_get_quantile(b.sketch, 0) = 6;
+ different_delta |  threshold   | different_rejected 
+-----------------+--------------+--------------------
+               1 | 0.9271581005 | t
+(1 row)
+
+-- p must be in (0, 1]
+select quantiles_double_sketch_ks_test(sketch, sketch, 5) from quantiles_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
+select quantiles_double_sketch_ks_threshold(sketch, sketch, 0) from quantiles_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
+select quantiles_double_sketch_ks_test(sketch, sketch, 'NaN') from quantiles_sketch_test limit 1;
+ERROR:  p must be in (0, 1]
 drop table quantiles_sketch_test;
 drop extension datasketches;

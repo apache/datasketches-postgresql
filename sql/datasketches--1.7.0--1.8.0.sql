@@ -107,3 +107,41 @@ CREATE OR REPLACE FUNCTION theta_sketch_send(theta_sketch) RETURNS bytea
     LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
 
 ALTER TYPE theta_sketch SET (RECEIVE = theta_sketch_recv, SEND = theta_sketch_send);
+
+-- Kolmogorov-Smirnov test for the KLL and classic quantiles sketches
+
+CREATE OR REPLACE FUNCTION kll_float_sketch_ks_delta(kll_float_sketch, kll_float_sketch) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_kll_float_sketch_ks_delta'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_float_sketch_ks_threshold(kll_float_sketch, kll_float_sketch, double precision) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_kll_float_sketch_ks_threshold'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_float_sketch_ks_test(kll_float_sketch, kll_float_sketch, double precision) RETURNS boolean
+    AS '$libdir/datasketches', 'pg_kll_float_sketch_ks_test'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_double_sketch_ks_delta(kll_double_sketch, kll_double_sketch) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_kll_double_sketch_ks_delta'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_double_sketch_ks_threshold(kll_double_sketch, kll_double_sketch, double precision) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_kll_double_sketch_ks_threshold'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION kll_double_sketch_ks_test(kll_double_sketch, kll_double_sketch, double precision) RETURNS boolean
+    AS '$libdir/datasketches', 'pg_kll_double_sketch_ks_test'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION quantiles_double_sketch_ks_delta(quantiles_double_sketch, quantiles_double_sketch) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_quantiles_double_sketch_ks_delta'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION quantiles_double_sketch_ks_threshold(quantiles_double_sketch, quantiles_double_sketch, double precision) RETURNS double precision
+    AS '$libdir/datasketches', 'pg_quantiles_double_sketch_ks_threshold'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION quantiles_double_sketch_ks_test(quantiles_double_sketch, quantiles_double_sketch, double precision) RETURNS boolean
+    AS '$libdir/datasketches', 'pg_quantiles_double_sketch_ks_test'
+    LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;

@@ -24,6 +24,8 @@
 #include <kll_sketch.hpp>
 #include <kolmogorov_smirnov.hpp>
 
+#include <stdexcept>
+
 using kll_float_sketch = datasketches::kll_sketch<float, std::less<float>, palloc_allocator<float>>;
 
 void* kll_float_sketch_new(unsigned k) {
@@ -78,8 +80,21 @@ float kll_float_sketch_get_quantile(const void* sketchptr, double rank) {
   pg_unreachable();
 }
 
+// checks shared by the Kolmogorov-Smirnov functions
+static void kll_float_sketch_ks_check(const kll_float_sketch& sketch1, const kll_float_sketch& sketch2) {
+  if (sketch1.is_empty() || sketch2.is_empty()) {
+    throw std::invalid_argument("Kolmogorov-Smirnov test is undefined for an empty sketch");
+  }
+}
+
+static void kll_float_sketch_ks_check_p(double p) {
+  // written so that NaN is rejected too
+  if (!(p > 0 && p <= 1)) throw std::invalid_argument("p must be in (0, 1]");
+}
+
 double kll_float_sketch_ks_delta(const void* sketchptr1, const void* sketchptr2) {
   try {
+    kll_float_sketch_ks_check(*static_cast<const kll_float_sketch*>(sketchptr1), *static_cast<const kll_float_sketch*>(sketchptr2));
     return datasketches::kolmogorov_smirnov::delta(
       *static_cast<const kll_float_sketch*>(sketchptr1),
       *static_cast<const kll_float_sketch*>(sketchptr2)
@@ -92,6 +107,8 @@ double kll_float_sketch_ks_delta(const void* sketchptr1, const void* sketchptr2)
 
 double kll_float_sketch_ks_threshold(const void* sketchptr1, const void* sketchptr2, double p) {
   try {
+    kll_float_sketch_ks_check(*static_cast<const kll_float_sketch*>(sketchptr1), *static_cast<const kll_float_sketch*>(sketchptr2));
+    kll_float_sketch_ks_check_p(p);
     return datasketches::kolmogorov_smirnov::threshold(
       *static_cast<const kll_float_sketch*>(sketchptr1),
       *static_cast<const kll_float_sketch*>(sketchptr2),
@@ -105,6 +122,8 @@ double kll_float_sketch_ks_threshold(const void* sketchptr1, const void* sketchp
 
 bool kll_float_sketch_ks_test(const void* sketchptr1, const void* sketchptr2, double p) {
   try {
+    kll_float_sketch_ks_check(*static_cast<const kll_float_sketch*>(sketchptr1), *static_cast<const kll_float_sketch*>(sketchptr2));
+    kll_float_sketch_ks_check_p(p);
     return datasketches::kolmogorov_smirnov::test(
       *static_cast<const kll_float_sketch*>(sketchptr1),
       *static_cast<const kll_float_sketch*>(sketchptr2),

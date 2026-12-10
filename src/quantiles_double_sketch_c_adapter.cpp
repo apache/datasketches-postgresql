@@ -24,6 +24,8 @@
 #include <quantiles_sketch.hpp>
 #include <kolmogorov_smirnov.hpp>
 
+#include <stdexcept>
+
 using quantiles_double_sketch = datasketches::quantiles_sketch<double, std::less<double>, palloc_allocator<double>>;
 
 void* quantiles_double_sketch_new(unsigned k) {
@@ -78,8 +80,21 @@ double quantiles_double_sketch_get_quantile(const void* sketchptr, double rank) 
   pg_unreachable();
 }
 
+// checks shared by the Kolmogorov-Smirnov functions
+static void quantiles_double_sketch_ks_check(const quantiles_double_sketch& sketch1, const quantiles_double_sketch& sketch2) {
+  if (sketch1.is_empty() || sketch2.is_empty()) {
+    throw std::invalid_argument("Kolmogorov-Smirnov test is undefined for an empty sketch");
+  }
+}
+
+static void quantiles_double_sketch_ks_check_p(double p) {
+  // written so that NaN is rejected too
+  if (!(p > 0 && p <= 1)) throw std::invalid_argument("p must be in (0, 1]");
+}
+
 double quantiles_double_sketch_ks_delta(const void* sketchptr1, const void* sketchptr2) {
   try {
+    quantiles_double_sketch_ks_check(*static_cast<const quantiles_double_sketch*>(sketchptr1), *static_cast<const quantiles_double_sketch*>(sketchptr2));
     return datasketches::kolmogorov_smirnov::delta(
       *static_cast<const quantiles_double_sketch*>(sketchptr1),
       *static_cast<const quantiles_double_sketch*>(sketchptr2)
@@ -92,6 +107,8 @@ double quantiles_double_sketch_ks_delta(const void* sketchptr1, const void* sket
 
 double quantiles_double_sketch_ks_threshold(const void* sketchptr1, const void* sketchptr2, double p) {
   try {
+    quantiles_double_sketch_ks_check(*static_cast<const quantiles_double_sketch*>(sketchptr1), *static_cast<const quantiles_double_sketch*>(sketchptr2));
+    quantiles_double_sketch_ks_check_p(p);
     return datasketches::kolmogorov_smirnov::threshold(
       *static_cast<const quantiles_double_sketch*>(sketchptr1),
       *static_cast<const quantiles_double_sketch*>(sketchptr2),
@@ -105,6 +122,8 @@ double quantiles_double_sketch_ks_threshold(const void* sketchptr1, const void* 
 
 bool quantiles_double_sketch_ks_test(const void* sketchptr1, const void* sketchptr2, double p) {
   try {
+    quantiles_double_sketch_ks_check(*static_cast<const quantiles_double_sketch*>(sketchptr1), *static_cast<const quantiles_double_sketch*>(sketchptr2));
+    quantiles_double_sketch_ks_check_p(p);
     return datasketches::kolmogorov_smirnov::test(
       *static_cast<const quantiles_double_sketch*>(sketchptr1),
       *static_cast<const quantiles_double_sketch*>(sketchptr2),

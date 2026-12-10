@@ -35,13 +35,19 @@ select quantiles_double_sketch_ks_delta(a.sketch, a.sketch) as same_delta,
 from quantiles_sketch_test a
 limit 1;
 
+-- the threshold depends on log and sqrt, so round it
 select quantiles_double_sketch_ks_delta(a.sketch, b.sketch) as different_delta,
-       quantiles_double_sketch_ks_threshold(a.sketch, b.sketch, 0.05) as threshold,
+       round(quantiles_double_sketch_ks_threshold(a.sketch, b.sketch, 0.05)::numeric, 10) as threshold,
        quantiles_double_sketch_ks_test(a.sketch, b.sketch, 0.05) as different_rejected
 from quantiles_sketch_test a
 cross join quantiles_sketch_test b
 where quantiles_double_sketch_get_quantile(a.sketch, 0) = 1
   and quantiles_double_sketch_get_quantile(b.sketch, 0) = 6;
+
+-- p must be in (0, 1]
+select quantiles_double_sketch_ks_test(sketch, sketch, 5) from quantiles_sketch_test limit 1;
+select quantiles_double_sketch_ks_threshold(sketch, sketch, 0) from quantiles_sketch_test limit 1;
+select quantiles_double_sketch_ks_test(sketch, sketch, 'NaN') from quantiles_sketch_test limit 1;
 
 drop table quantiles_sketch_test;
 drop extension datasketches;
