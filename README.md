@@ -39,7 +39,7 @@ If you are interested in making contributions to this site please see our
 
 * C++11
 * Boost version 1.75.0 we know this works, older and newer may work as well
-* PostgreSQL database versions 9.6 and higher
+* PostgreSQL database versions 15 and higher (CI tests 15 to 19)
 * [DataSketches *C++ Core*](https://github.com/apache/datasketches-cpp) version 5.0.0 or later
 
 ## Preparing the Components
@@ -169,7 +169,7 @@ Build Docker image:
 
 Build Docker image with specific version
 
-	$ docker build --pull --build-arg BASE_IMAGE_VERSION=10 -t datasketch-postgres:10 .
+	$ docker build --pull --build-arg BASE_IMAGE_VERSION=18 -t datasketch-postgres:18 .
 
 Run container:
   
