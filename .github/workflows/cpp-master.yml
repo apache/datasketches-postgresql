@@ -30,7 +30,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pg: [ "18", "19" ]
+        # one version is enough: a datasketches-cpp change affects every version the same
+        # way, and c-cpp.yml tests all supported versions against the pinned release
+        pg: [ "19" ]
 
     name: build against datasketches-cpp master (PostgreSQL ${{ matrix.pg }})
 
