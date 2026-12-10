@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION cpc_sketch_out(cpc_sketch) RETURNS cstring
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION cpc_sketch_recv(internal) RETURNS cpc_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION cpc_sketch_send(cpc_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE cpc_sketch (
     INPUT = cpc_sketch_in,
     OUTPUT = cpc_sketch_out,
+    RECEIVE = cpc_sketch_recv,
+    SEND = cpc_sketch_send,
     STORAGE = EXTERNAL
 );
 

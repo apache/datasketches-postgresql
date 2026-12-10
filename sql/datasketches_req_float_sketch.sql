@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION req_float_sketch_out(req_float_sketch) RETURNS cstrin
      AS '$libdir/datasketches', 'pg_sketch_out'
      LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION req_float_sketch_recv(internal) RETURNS req_float_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION req_float_sketch_send(req_float_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE req_float_sketch (
     INPUT = req_float_sketch_in,
     OUTPUT = req_float_sketch_out,
+    RECEIVE = req_float_sketch_recv,
+    SEND = req_float_sketch_send,
     STORAGE = EXTERNAL
 );
 

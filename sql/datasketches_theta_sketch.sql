@@ -25,9 +25,20 @@ CREATE OR REPLACE FUNCTION theta_sketch_out(theta_sketch) RETURNS cstring
     AS '$libdir/datasketches', 'pg_sketch_out'
     LANGUAGE C STRICT IMMUTABLE PARALLEL SAFE;
 
+-- binary I/O: the value is the serialized sketch, sent and received like bytea
+CREATE OR REPLACE FUNCTION theta_sketch_recv(internal) RETURNS theta_sketch
+    AS 'bytearecv'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION theta_sketch_send(theta_sketch) RETURNS bytea
+    AS 'byteasend'
+    LANGUAGE internal STRICT IMMUTABLE PARALLEL SAFE;
+
 CREATE TYPE theta_sketch (
     INPUT = theta_sketch_in,
     OUTPUT = theta_sketch_out,
+    RECEIVE = theta_sketch_recv,
+    SEND = theta_sketch_send,
     STORAGE = EXTERNAL
 );
 
