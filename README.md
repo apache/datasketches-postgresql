@@ -384,6 +384,20 @@ Let's create two more sketches to show merging kll_float_sketch:
 	-------------------------------
 	                    0.00332207
 
+### Comparing two distributions with the Kolmogorov-Smirnov test
+
+The KLL sketches (float and double) and the classic quantiles sketch can test whether two sketches represent different distributions, with three functions per sketch type (shown here for kll_float_sketch):
+
+* *kll_float_sketch_ks_delta(sketch1, sketch2)* returns the largest difference between the two normalized cumulative distributions
+* *kll_float_sketch_ks_threshold(sketch1, sketch2, p)* returns the threshold for that difference at significance level p, which includes the sketches' rank error
+* *kll_float_sketch_ks_test(sketch1, sketch2, p)* returns true if delta exceeds the threshold, that is, if the distributions are different at significance level p
+
+p must be in (0, 1], for example 0.05, and neither sketch may be empty. For example, to compare the distribution of a column this week and last week:
+
+	select kll_float_sketch_ks_test(this_week.sketch, last_week.sketch, 0.05)
+	from (select kll_float_sketch_build(value) as sketch from measurements where week = 2) this_week,
+	     (select kll_float_sketch_build(value) as sketch from measurements where week = 1) last_week;
+
 ### Frequent strings
 
 Consider a numeric Zipfian distribution with parameter alpha=1.1 (high skew)

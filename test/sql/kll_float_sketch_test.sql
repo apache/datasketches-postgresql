@@ -31,5 +31,27 @@ select kll_float_sketch_get_pmf(kll_float_sketch_merge(sketch, 20), array[2, 5, 
 select kll_float_sketch_get_cdf(kll_float_sketch_merge(sketch, 20), array[2, 5, 7]) as cdf from kll_sketch_test;
 select kll_float_sketch_get_histogram(kll_float_sketch_merge(sketch, 20), 5) as histogram from kll_sketch_test;
 
+-- Kolmogorov-Smirnov comparison of identical and disjoint distributions
+select kll_float_sketch_ks_delta(a.sketch, a.sketch) as same_delta,
+       kll_float_sketch_ks_test(a.sketch, a.sketch, 0.05) as same_rejected
+from kll_sketch_test a
+limit 1;
+
+-- the threshold depends on log and sqrt, so round it
+select kll_float_sketch_ks_delta(a.sketch, b.sketch) as different_delta,
+       round(kll_float_sketch_ks_threshold(a.sketch, b.sketch, 0.05)::numeric, 10) as threshold,
+       kll_float_sketch_ks_test(a.sketch, b.sketch, 0.05) as different_rejected
+from kll_sketch_test a
+cross join kll_sketch_test b
+where kll_float_sketch_get_min_item(a.sketch) = 1
+  and kll_float_sketch_get_min_item(b.sketch) = 6;
+
+-- p must be in (0, 1], and neither sketch may be empty
+-- (the bytes are an empty KLL sketch with k = 200)
+select kll_float_sketch_ks_test(sketch, sketch, 5) from kll_sketch_test limit 1;
+select kll_float_sketch_ks_threshold(sketch, sketch, 0) from kll_sketch_test limit 1;
+select kll_float_sketch_ks_test(sketch, sketch, 'NaN') from kll_sketch_test limit 1;
+select kll_float_sketch_ks_delta(sketch, '\x02010f01c8000800'::bytea::kll_float_sketch) from kll_sketch_test limit 1;
+
 drop table kll_sketch_test;
 drop extension datasketches;

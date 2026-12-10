@@ -22,6 +22,9 @@
 #include "postgres_h_substitute.h"
 
 #include <kll_sketch.hpp>
+#include <kolmogorov_smirnov.hpp>
+
+#include <stdexcept>
 
 using kll_double_sketch = datasketches::kll_sketch<double, std::less<double>, palloc_allocator<double>>;
 
@@ -71,6 +74,61 @@ double kll_double_sketch_get_rank(const void* sketchptr, double value) {
 double kll_double_sketch_get_quantile(const void* sketchptr, double rank) {
   try {
     return static_cast<const kll_double_sketch*>(sketchptr)->get_quantile(rank);
+  } catch (std::exception& e) {
+    pg_error(e.what());
+  }
+  pg_unreachable();
+}
+
+// checks shared by the Kolmogorov-Smirnov functions
+static void kll_double_sketch_ks_check(const kll_double_sketch& sketch1, const kll_double_sketch& sketch2) {
+  if (sketch1.is_empty() || sketch2.is_empty()) {
+    throw std::invalid_argument("Kolmogorov-Smirnov test is undefined for an empty sketch");
+  }
+}
+
+static void kll_double_sketch_ks_check_p(double p) {
+  // written so that NaN is rejected too
+  if (!(p > 0 && p <= 1)) throw std::invalid_argument("p must be in (0, 1]");
+}
+
+double kll_double_sketch_ks_delta(const void* sketchptr1, const void* sketchptr2) {
+  try {
+    kll_double_sketch_ks_check(*static_cast<const kll_double_sketch*>(sketchptr1), *static_cast<const kll_double_sketch*>(sketchptr2));
+    return datasketches::kolmogorov_smirnov::delta(
+      *static_cast<const kll_double_sketch*>(sketchptr1),
+      *static_cast<const kll_double_sketch*>(sketchptr2)
+    );
+  } catch (std::exception& e) {
+    pg_error(e.what());
+  }
+  pg_unreachable();
+}
+
+double kll_double_sketch_ks_threshold(const void* sketchptr1, const void* sketchptr2, double p) {
+  try {
+    kll_double_sketch_ks_check(*static_cast<const kll_double_sketch*>(sketchptr1), *static_cast<const kll_double_sketch*>(sketchptr2));
+    kll_double_sketch_ks_check_p(p);
+    return datasketches::kolmogorov_smirnov::threshold(
+      *static_cast<const kll_double_sketch*>(sketchptr1),
+      *static_cast<const kll_double_sketch*>(sketchptr2),
+      p
+    );
+  } catch (std::exception& e) {
+    pg_error(e.what());
+  }
+  pg_unreachable();
+}
+
+bool kll_double_sketch_ks_test(const void* sketchptr1, const void* sketchptr2, double p) {
+  try {
+    kll_double_sketch_ks_check(*static_cast<const kll_double_sketch*>(sketchptr1), *static_cast<const kll_double_sketch*>(sketchptr2));
+    kll_double_sketch_ks_check_p(p);
+    return datasketches::kolmogorov_smirnov::test(
+      *static_cast<const kll_double_sketch*>(sketchptr1),
+      *static_cast<const kll_double_sketch*>(sketchptr2),
+      p
+    );
   } catch (std::exception& e) {
     pg_error(e.what());
   }
