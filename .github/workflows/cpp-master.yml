@@ -1,0 +1,146 @@
+# Builds and tests the extension against the master branch of datasketches-cpp,
+# so that a change there that breaks this extension, or changes its results,
+# shows up before a datasketches-cpp release instead of after it.
+#
+# It runs weekly, on demand (Actions > "datasketches-cpp master" > Run workflow),
+# and on pull requests that change this file. It does not run on other pull
+# requests, so a failure here never marks an unrelated PR red.
+#
+# The steps are copied from c-cpp.yml, which builds against the pinned
+# datasketches-cpp release; keep the two in step.
+
+name: datasketches-cpp master
+
+on:
+  schedule:
+    - cron: "30 0 * * 0"  # Sundays 00:30 UTC: a quiet day, and off the top of the hour, when the most scheduled jobs start
+  workflow_dispatch:
+  pull_request:
+    branches: [ "master" ]
+    paths: [ ".github/workflows/cpp-master.yml" ]
+
+permissions:
+  contents: read
+
+# a new push to a pull request cancels that pull request's runs still in progress;
+# runs on master (pushes, schedules, manual runs) are never cancelled
+concurrency:
+  # a pull request shares one group; any other run gets a group of its own,
+  # since a group also lets only one run wait, which would drop runs on master
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # one version is enough: a datasketches-cpp change affects every version the same
+        # way, and c-cpp.yml tests all supported versions against the pinned release
+        pg: [ "19" ]
+
+    name: build against datasketches-cpp master (PostgreSQL ${{ matrix.pg }})
+
+    env:
+      PG_CONFIG: /usr/lib/postgresql/${{ matrix.pg }}/bin/pg_config
+
+    steps:
+    - name: checkout
+      uses: actions/checkout@v4
+    - name: checkout datasketches-cpp
+      uses: actions/checkout@v4
+      with:
+        repository: apache/datasketches-cpp
+        ref: master
+        path: datasketches-cpp
+    - name: show the datasketches-cpp commit under test
+      run: git -C datasketches-cpp log -1 --format='datasketches-cpp %H %cd %s' --date=short
+    - name: download Boost
+      run: make boost
+    - name: install PostgreSQL ${{ matrix.pg }} from the PGDG repository
+      run: |
+        sudo apt-get update
+        sudo apt-get -y install postgresql-common
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get -y install postgresql-${{ matrix.pg }} postgresql-server-dev-${{ matrix.pg }} libpq-dev
+    - name: install the clang and LLVM tools used for JIT bitcode
+      run: |
+        # PGXS builds JIT bitcode with $(CLANG) and runs $(LLVM_BINPATH)/opt on it,
+        # using the versions this PostgreSQL build was configured with
+        MAKEFILE_GLOBAL="$($PG_CONFIG --pgxs | xargs dirname)/../Makefile.global"
+        CLANG=$(sed -n 's/^CLANG[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        LLVM_BINPATH=$(sed -n 's/^LLVM_BINPATH[[:space:]]*=[[:space:]]*//p' "$MAKEFILE_GLOBAL")
+        echo "PostgreSQL ${{ matrix.pg }} expects CLANG=${CLANG:-none} LLVM_BINPATH=${LLVM_BINPATH:-none}"
+        if [ -z "$CLANG" ] && [ -z "$LLVM_BINPATH" ]; then
+          echo "built without LLVM, nothing to install"
+          exit 0
+        fi
+        TOOLS=""
+        [ -n "$CLANG" ] && TOOLS="$CLANG"
+        [ -n "$LLVM_BINPATH" ] && TOOLS="$TOOLS $LLVM_BINPATH/opt"
+        missing=""
+        for tool in $TOOLS; do
+          command -v "$tool" > /dev/null || missing="$missing $tool"
+        done
+        if [ -z "$missing" ]; then
+          echo "found:$TOOLS"
+          exit 0
+        fi
+        # the LLVM version is in the llvm-NN part of a path, or the clang-NN name
+        LLVM_VER=$(printf '%s\n%s\n' "$LLVM_BINPATH" "$CLANG" \
+          | sed -n -e 's|.*/llvm-\([0-9][0-9]*\)/.*|\1|p' -e 's|.*/clang-\([0-9][0-9]*\)$|\1|p' | head -n 1)
+        if [ -z "$LLVM_VER" ]; then
+          echo "::error::missing:$missing, and cannot tell the LLVM version from CLANG=$CLANG LLVM_BINPATH=$LLVM_BINPATH"
+          exit 1
+        fi
+        echo "missing:$missing; installing clang-$LLVM_VER and llvm-$LLVM_VER"
+        sudo apt-get -y install "clang-$LLVM_VER" "llvm-$LLVM_VER"
+        for tool in $TOOLS; do
+          if ! command -v "$tool" > /dev/null; then
+            echo "::error::$tool is still missing after installing clang-$LLVM_VER and llvm-$LLVM_VER"
+            exit 1
+          fi
+        done
+    - name: make
+      run: make PG_CONFIG="$PG_CONFIG"
+    - name: install
+      run: sudo make install PG_CONFIG="$PG_CONFIG"
+    - name: start server
+      run: |
+        # the runner image does not create a cluster when a PostgreSQL version is
+        # installed, and may have its own cluster, so create ours if needed and find its port
+        if ! pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main"' | grep -q .; then
+          sudo pg_createcluster ${{ matrix.pg }} main
+        fi
+        sudo pg_ctlcluster ${{ matrix.pg }} main status || sudo pg_ctlcluster ${{ matrix.pg }} main start
+        PGPORT=$(pg_lsclusters -h | awk '$1 == "${{ matrix.pg }}" && $2 == "main" { print $3 }')
+        echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
+        pg_isready -p "$PGPORT"
+    - name: create a database superuser for the runner
+      # pg_regress connects as the runner user; the postgres user cannot read
+      # the runner's workspace, so run from /tmp
+      working-directory: /tmp
+      run: |
+        # the cluster may come from the runner image and already have this role
+        if sudo -u postgres psql -p "$PGPORT" -tAc "select 1 from pg_roles where rolname = '$USER'" | grep -q 1; then
+          sudo -u postgres psql -p "$PGPORT" -v ON_ERROR_STOP=1 -c "alter role \"$USER\" superuser"
+        else
+          sudo -u postgres createuser -p "$PGPORT" --superuser "$USER"
+        fi
+    - name: run regression tests
+      run: make installcheck PG_CONFIG="$PG_CONFIG"
+    - name: show regression differences
+      if: failure()
+      run: cat test/regression.diffs || true
+    - name: upload regression results
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: cpp-master-regression-results-pg${{ matrix.pg }}
+        path: |
+          test/results/
+          test/regression.diffs
+        if-no-files-found: ignore
